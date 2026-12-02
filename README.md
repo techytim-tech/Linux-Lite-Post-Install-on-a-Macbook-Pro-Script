@@ -4,12 +4,16 @@ Created for **Techys.cc**
 
 A modular post-install and server configuration script for running **Linux Lite Xfce** on a **Late 2013 MacBook Pro** (`Intel Core i7-4850HQ`, `16GB RAM`, `Intel Iris Pro 5200` + `NVIDIA GT 750M`) as a closed-lid headless **Plex Media Server**.
 
+## OS Download
+
+* **Linux Lite 8.2 (64-bit ISO):** [Download linux-lite-8.2-64bit.iso](https://repo.linuxliteos.com/linuxlite/isos/8.2/linux-lite-8.2-64bit.iso)
+
 ## Quick Start
 
 Download, make executable, and run the script with `sudo`:
 
 ```bash
-curl -fL https://raw.githubusercontent.com/techytim-tech/Linux-Lite-Post-Install-on-a-Macbook-Pro-Script/main/postinstall.sh -o postinstall.sh
+curl -fL https://githubusercontent.com -o postinstall.sh
 chmod +x postinstall.sh
 sudo ./postinstall.sh
 ```
@@ -36,8 +40,9 @@ sudo ./postinstall.sh
 
 ## Recommended Workflow
 
-1. Run **Option 9** (Base Setup Steps 1–4) and reboot when prompted.
-2. Open `http://<macbook-ip>:32400/web` to verify Plex and Intel Quick Sync hardware transcoding.
-3. Use **Option 7** to restore a Plex database backup if migrating from an existing server.
-4. Use **Option 6** when ready to assign your final static IP and hostname.
-5. Optionally use **Option 8** to switch to headless mode (`multi-user.target`) for daily operation.
+1. Install **Linux Lite 8.2** using the [official ISO](https://repo.linuxliteos.com/linuxlite/isos/8.2/linux-lite-8.2-64bit.iso).
+2. Run **Option 9** (Base Setup Steps 1–4) and reboot when prompted.
+3. Open `http://<macbook-ip>:32400/web` to verify Plex and Intel Quick Sync hardware transcoding.
+4. Use **Option 7** to restore a Plex database backup if migrating from an existing server.
+5. Use **Option 6** when ready to assign your final static IP and hostname.
+6. Optionally use **Option 8** to switch to headless mode (`multi-user.target`) for daily operation.
