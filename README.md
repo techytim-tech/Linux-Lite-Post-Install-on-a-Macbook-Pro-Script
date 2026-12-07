@@ -54,34 +54,62 @@ chmod +x plex-backup.sh
 ./plex-backup.sh
 ```
 
-Quit the Plex Media Server application before continuing. The script's backup and location checks warn if Plex is still running, because copying the database while it is active can cause corruption.
-
-> **Note:** The backup can take several minutes or longer. If it appears to be taking a while, that usually means your Plex database is large or contains a substantial amount of metadata. Leave the Terminal window open and allow the compression process to finish.
+Quit Plex Media Server completely before continuing. The script refuses to create a backup while Plex is running because copying a live database may produce an inconsistent or corrupt backup.
 
 ### macOS Menu Options
 
 | Option | Description |
 | :--- | :--- |
-| **1) Check Plex locations & sizes** | Finds the standard Plex application-support folder, preferences file, and macOS caches. |
-| **2) Backup Plex** | Creates a timestamped `.tar.gz` archive and exports the Mac Plex preferences as readable XML. |
-| **3) Show Linux Lite restore instructions** | Prints the Linux Lite restore commands and Plex configuration locations. |
-| **4) Exit** | Closes the helper. |
+| **1) Check Plex locations and sizes** | Finds the standard Plex folder, preferences plist, database folder, and macOS cache locations. |
+| **2) Check Plex database size** | Displays the database size and recommends `.tar.gz` compression or an uncompressed `.tar` archive. |
+| **3) Back up Plex** | Finds a standard or custom Plex folder, checks destination space, creates a verified archive, and exports the preferences XML. |
+| **4) Show Linux Lite restore instructions** | Prints the restore commands for compressed and uncompressed archives. |
+| **5) Exit** | Closes the helper. |
+
+### Database Size and Automatic Copy Method
+
+Before creating an archive, the script measures:
+
+```text
+Plug-in Support/Databases
+```
+
+The default threshold is **2 GiB**:
+
+- Databases smaller than 2 GiB use a compressed `.tar.gz` archive.
+- Databases of 2 GiB or larger use an uncompressed `.tar` archive to avoid CPU-heavy gzip compression and finish faster.
+
+The threshold can be changed before running the script:
+
+```bash
+PLEX_UNCOMPRESSED_THRESHOLD_GIB=5 ./plex-backup.sh
+```
+
+The script also estimates destination requirements and refuses to start if the selected destination is too full. A large database can still make a backup take several minutes or longer, especially on older Macs or slower external drives.
 
 ### What the macOS Backup Includes
 
-The script checks these standard macOS locations:
+The script normally uses:
 
 - `$HOME/Library/Application Support/Plex Media Server`
 - `$HOME/Library/Preferences/com.plexapp.plexmediaserver.plist`
-- `$HOME/Library/Caches/PlexMediaServer`
+- `$PLEX_APP_SUPPORT/Plug-in Support/Databases`
 
-Option 2 creates a timestamped archive such as:
+If the standard Plex folder cannot be found, the script can accept a custom full path to `Plex Media Server`.
+
+A small database backup has a timestamped name such as:
 
 ```text
 Plex_Migration_20261207_153000.tar.gz
 ```
 
-It also exports:
+A large database may use:
+
+```text
+Plex_Migration_20261207_153000.tar
+```
+
+The script exports a private preferences file:
 
 ```text
 macos_plex_preferences.xml
@@ -92,8 +120,24 @@ The archive contains the Plex database and metadata but excludes:
 - `Plex Media Server/Cache`
 - `Plex Media Server/Crash Reports`
 - `Plex Media Server/Logs`
+- `Plex Media Server/Codecs`
+- `Plex Media Server/Transcode`
 
-Choose the Desktop, enter a custom destination, or select a mounted external drive in `/Volumes` when prompted.
+Choose the Desktop, enter a custom destination, or select a mounted external volume in `/Volumes` when prompted.
+
+### Backup Safety Features
+
+- Checks that Plex is stopped before starting.
+- Supports custom Plex data paths.
+- Prevents the destination from being inside the Plex source folder.
+- Estimates free disk space before creating the archive.
+- Uses a `.part` temporary filename and renames the archive only after verification.
+- Tests compressed archives with `tar -tzf` or plain archives with `tar -tf`.
+- Creates a matching `.sha256` checksum file.
+- Removes partial files after interruptions or failed operations.
+- Uses private file permissions for exported preferences and backup files.
+
+If the backup appears to be taking a long time, leave the Terminal window open and allow it to finish. This is normal for a large Plex database or when writing to a slow external drive.
 
 ## Restoring the macOS Migration on Linux Lite
 
@@ -104,15 +148,26 @@ Choose the Desktop, enter a custom destination, or select a mounted external dri
    sudo systemctl stop plexmediaserver
    ```
 
-3. Transfer `Plex_Migration_*.tar.gz` and `macos_plex_preferences.xml` to the Linux Lite server.
-4. From the directory containing the archive, replace the Linux Plex data folder:
+3. Transfer the archive, `.sha256` checksum, and `macos_plex_preferences.xml` to the Linux Lite server.
+4. Verify the archive if desired:
+
+   ```bash
+   shasum -a 256 -c Plex_Migration_20261207_153000.tar.gz.sha256
+   tar -tzf Plex_Migration_20261207_153000.tar.gz
+   # Or, for an uncompressed archive:
+   tar -tf Plex_Migration_20261207_153000.tar
+   ```
+
+5. Replace the Linux Plex data folder only after confirming the backup:
 
    ```bash
    sudo rm -rf '/var/lib/plexmediaserver/Library/Application Support/Plex Media Server'
-   sudo tar -xzf Plex_Migration_*.tar.gz -C '/var/lib/plexmediaserver/Library/Application Support/'
+   sudo tar -xzf '/path/to/Plex_Migration_20261207_153000.tar.gz' -C '/var/lib/plexmediaserver/Library/Application Support/'
+   # Or, for an uncompressed archive:
+   sudo tar -xf '/path/to/Plex_Migration_20261207_153000.tar' -C '/var/lib/plexmediaserver/Library/Application Support/'
    ```
 
-5. Open `macos_plex_preferences.xml` and copy the relevant values into:
+6. Open `macos_plex_preferences.xml` and copy only the relevant values into:
 
    ```text
    /var/lib/plexmediaserver/Library/Application Support/Plex Media Server/Preferences.xml
@@ -124,14 +179,16 @@ Choose the Desktop, enter a custom destination, or select a mounted external dri
    - `ProcessedMachineIdentifier`
    - `PlexOnlineToken`
 
-6. Restore ownership and start Plex:
+   The exported XML contains sensitive Plex server identity and token data. Keep it private and remove the exported copy after migration if it is no longer needed.
+
+7. Restore ownership and start Plex:
 
    ```bash
    sudo chown -R plex:plex '/var/lib/plexmediaserver/Library/Application Support/Plex Media Server'
    sudo systemctl start plexmediaserver
    ```
 
-7. Open `http://<macbook-ip>:32400/web`, edit each library, add the new Linux media path, scan it, and remove the old macOS path.
+8. Open `http://<macbook-ip>:32400/web`, edit each library, add the new Linux media path, scan it, and remove the old macOS path.
 
 > The migration moves server data and metadata, not media files. Keep the existing media files accessible under `/srv/media` or another Linux location and update all library paths after the restore.
 
@@ -139,6 +196,7 @@ Choose the Desktop, enter a custom destination, or select a mounted external dri
 
 - Always stop Plex before a backup or restore.
 - Verify that the backup destination has enough free disk space.
-- Keep a copy of both the archive and `macos_plex_preferences.xml`.
+- Keep copies of the archive, `.sha256` checksum, and `macos_plex_preferences.xml`.
+- Never share `macos_plex_preferences.xml`; it may contain Plex authentication tokens.
 - Restoring by deleting the existing Linux Plex data directory removes that server's existing database and settings.
-- Mac and Linux Plex database compatibility can vary by Plex server version. Keeping both versions current before migration is strongly recommended.
+- Mac and Linux Plex database compatibility can vary by Plex server version. Keeping both Plex servers on compatible, preferably current, versions is strongly recommended.
