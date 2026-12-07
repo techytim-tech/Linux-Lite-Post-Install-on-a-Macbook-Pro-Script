@@ -83,16 +83,55 @@ get_source_path() {
     return 1
 }
 
-# Report the database directory's size and the automatic archive format.
+# Report the complete Plex data size, the data excluded by the backup, and the
+# automatic archive format. The included-data size is an uncompressed estimate;
+# gzip archives may be smaller and tar metadata can cause small differences.
 check_database_size() {
-    echo "--- Plex Database Size ---"
+    echo "--- Plex Backup Size and Archive Method ---"
     check_plex_running || return 1
     get_source_path || return 1
 
+    SOURCE_KB=$(du -sk "$SELECTED_SOURCE" 2>/dev/null | awk 'NR == 1 {print $1}')
+    if [ -z "$SOURCE_KB" ]; then
+        echo "[ERROR] Could not calculate Plex data folder size."
+        return 1
+    fi
+
+    # Keep these exclusions in sync with the tar commands in backup_plex().
+    EXCLUDED_KB=0
+    for EXCLUDED_DIR in \
+        "$SELECTED_SOURCE/Cache" \
+        "$SELECTED_SOURCE/Crash Reports" \
+        "$SELECTED_SOURCE/Logs" \
+        "$SELECTED_SOURCE/Codecs" \
+        "$SELECTED_SOURCE/Transcode"; do
+        if [ -e "$EXCLUDED_DIR" ]; then
+            DIR_KB=$(du -sk "$EXCLUDED_DIR" 2>/dev/null | awk 'NR == 1 {print $1}')
+            if [ -n "$DIR_KB" ]; then
+                EXCLUDED_KB=$((EXCLUDED_KB + DIR_KB))
+            fi
+        fi
+    done
+    BACKUP_KB=$((SOURCE_KB - EXCLUDED_KB))
+    if [ "$BACKUP_KB" -lt 0 ]; then
+        BACKUP_KB=0
+    fi
+
+    SOURCE_SIZE=$(du -sh "$SELECTED_SOURCE" 2>/dev/null | awk 'NR == 1 {print $1}')
+    EXCLUDED_SIZE=$(awk -v kb="$EXCLUDED_KB" 'BEGIN { printf "%.1f GiB", kb / 1024 / 1024 }')
+    BACKUP_SIZE=$(awk -v kb="$BACKUP_KB" 'BEGIN { printf "%.1f GiB", kb / 1024 / 1024 }')
+    echo "Plex data folder:               $SELECTED_SOURCE"
+    echo "Whole Plex data folder:         $SOURCE_SIZE"
+    echo "Excluded cache/logs/etc.:       $EXCLUDED_SIZE"
+    echo "Estimated data included:        $BACKUP_SIZE (before compression)"
+
     DATABASE_DIR="$SELECTED_SOURCE/Plug-in Support/Databases"
+    THRESHOLD_KB=$((PLEX_UNCOMPRESSED_THRESHOLD_GIB * 1024 * 1024))
     if [ ! -d "$DATABASE_DIR" ]; then
         echo "[MISSING] Database folder not found: $DATABASE_DIR"
-        echo "          The backup will use gzip compression by default."
+        echo "Recommended method: compressed .tar.gz (no database folder found)."
+        echo "The database size threshold selects the archive format; it does not limit backup contents."
+        echo ""
         return 0
     fi
 
@@ -102,16 +141,15 @@ check_database_size() {
         return 1
     fi
     DATABASE_SIZE=$(du -sh "$DATABASE_DIR" 2>/dev/null | awk 'NR == 1 {print $1}')
-    THRESHOLD_KB=$((PLEX_UNCOMPRESSED_THRESHOLD_GIB * 1024 * 1024))
-    echo "Database folder: $DATABASE_DIR"
-    echo "Database size:   $DATABASE_SIZE"
-    echo "Format threshold: ${PLEX_UNCOMPRESSED_THRESHOLD_GIB} GiB"
+    echo "Database folder:                $DATABASE_SIZE"
+    echo "Format threshold:               ${PLEX_UNCOMPRESSED_THRESHOLD_GIB} GiB (database size)"
     if [ "$DATABASE_KB" -ge "$THRESHOLD_KB" ]; then
         echo "Recommended method: uncompressed .tar (database meets/exceeds threshold)."
         echo "This avoids gzip CPU time but needs more destination space."
     else
         echo "Recommended method: compressed .tar.gz (database is below threshold)."
     fi
+    echo "The archive includes the Plex data folder above, not just the database."
     echo ""
 }
 
@@ -276,6 +314,7 @@ backup_plex() {
     fi
 
     STAMP=$(date +%Y%m%d_%H%M%S)
+    SOURCE_NAME=$(basename "$SOURCE_PATH")
     if [ "$USE_UNCOMPRESSED" -eq 1 ]; then
         ARCHIVE_FILE="$DEST_REAL/Plex_Migration_${STAMP}.tar"
         echo "[WORKING] Database is at least ${PLEX_UNCOMPRESSED_THRESHOLD_GIB} GiB; creating an uncompressed tar for faster CPU-bound backups."
@@ -296,12 +335,12 @@ backup_plex() {
 
     if [ "$TAR_ARGS" = "gzip" ]; then
         if tar -czf "$PARTIAL_FILE" \
-            --exclude="Plex Media Server/Cache" \
-            --exclude="Plex Media Server/Crash Reports" \
-            --exclude="Plex Media Server/Logs" \
-            --exclude="Plex Media Server/Codecs" \
-            --exclude="Plex Media Server/Transcode" \
-            -C "$(dirname "$SOURCE_PATH")" "$(basename "$SOURCE_PATH")"; then
+            --exclude="$SOURCE_NAME/Cache" \
+            --exclude="$SOURCE_NAME/Crash Reports" \
+            --exclude="$SOURCE_NAME/Logs" \
+            --exclude="$SOURCE_NAME/Codecs" \
+            --exclude="$SOURCE_NAME/Transcode" \
+            -C "$(dirname "$SOURCE_PATH")" "$SOURCE_NAME"; then
             :
         else
             echo "[ERROR] Archive creation failed. Check destination space and permissions."
@@ -317,12 +356,12 @@ backup_plex() {
         fi
     else
         if tar -cf "$PARTIAL_FILE" \
-            --exclude="Plex Media Server/Cache" \
-            --exclude="Plex Media Server/Crash Reports" \
-            --exclude="Plex Media Server/Logs" \
-            --exclude="Plex Media Server/Codecs" \
-            --exclude="Plex Media Server/Transcode" \
-            -C "$(dirname "$SOURCE_PATH")" "$(basename "$SOURCE_PATH")"; then
+            --exclude="$SOURCE_NAME/Cache" \
+            --exclude="$SOURCE_NAME/Crash Reports" \
+            --exclude="$SOURCE_NAME/Logs" \
+            --exclude="$SOURCE_NAME/Codecs" \
+            --exclude="$SOURCE_NAME/Transcode" \
+            -C "$(dirname "$SOURCE_PATH")" "$SOURCE_NAME"; then
             :
         else
             echo "[ERROR] Archive creation failed. Check destination space and permissions."
@@ -395,7 +434,7 @@ show_linux_instructions() {
 while true; do
     print_header
     echo "1) Check Plex locations and sizes"
-    echo "2) Check Plex database size and recommended archive method"
+    echo "2) Check Plex backup size and recommended archive method"
     echo "3) Back up Plex (method selected automatically by database size)"
     echo "4) Show Linux Lite restore instructions"
     echo "5) Exit"
