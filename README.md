@@ -1,8 +1,13 @@
-# MacBook Pro (Late 2013) × Linux Lite Xfce Post-Install & Plex Server Suite
+# Linux Lite × Plex Post-Install Suite (Generic Linux & Intel Mac)
 
 Created for **Techys.cc**
 
-A modular post-install and server configuration script for running **Linux Lite Xfce** on a **Late 2013 MacBook Pro** (`Intel Core i7-4850HQ`, `16GB RAM`, `Intel Iris Pro 5200` + `NVIDIA GT 750M`) as a Plex media server. It includes hardware tuning, remote access setup, static network migration, and Plex backup/restore tools.
+A modular post-install and server configuration script for running **Linux Lite Xfce** as a Plex media server. It supports both a **generic Linux PC** and an **Intel Mac running Linux Lite/Ubuntu** (reference hardware: Late 2013 MacBook Pro with `Intel Core i7-4850HQ`, `16GB RAM`, `Intel Iris Pro 5200` + `NVIDIA GT 750M`). It includes optional Mac hardware tuning, system tuning, remote access setup, static network migration, and Plex backup/restore tools.
+
+The script starts with a platform menu, and each platform has its own specific sub-menu:
+
+1. **Linux Lite (generic Linux PC)** — no Mac-only hardware steps.
+2. **Intel Mac running Linux Lite/Ubuntu** — adds the MacBook hardware, Intel iGPU, and closed-lid option.
 
 ## OS Download
 
@@ -20,28 +25,52 @@ sudo ./postinstall.sh
 
 > **Note:** The script automatically checks for `git` on startup and installs it if missing.
 
-## Linux Lite Menu Options
+## Platform Menu
+
+| Option | Description |
+| :--- | :--- |
+| **1) Linux Lite (Generic Linux PC)** | Opens the sub-menu for a generic Linux Lite/Ubuntu machine. Mac-only hardware steps are not shown. |
+| **2) Intel Mac running Linux Lite/Ubuntu** | Opens the sub-menu for an Intel Mac (e.g. MacBook Pro), including MacBook hardware and closed-lid settings. |
+| **0) Exit script** | Quits the script. |
+
+### Linux Lite (Generic Linux PC) Sub-menu
+
+| Option | Description |
+| :--- | :--- |
+| **1) Apps Overhaul & System Tuning** | Removes Firefox, Thunderbird, and LibreOffice; installs Chrome and CLI tools; tunes swap, inotify, networking, journald, and SSD trimming. |
+| **2) SSH, UFW, Samba & VNC Server** | Configures SSH, firewall rules, Samba `/srv/media`, and x11vnc remote desktop access. |
+| **3) Install Plex Media Server** | Downloads the latest Plex Media Server `.deb` from Plex for the machine's architecture, installs it with `dpkg -i`, starts Plex, detects the GPU with `inxi`, and sets up/tests hardware transcoding (Intel Quick Sync, AMD VA-API, or NVIDIA NVENC). |
+| **4) Remote Tunnel Guidance** | Displays guidance for Twingate and Cloudflare Tunnel setup. |
+| **5) Hostname & Static IP Migration** | Changes the hostname and can switch NetworkManager from DHCP to a static IP, gateway, and DNS configuration. |
+| **6) Plex Database Backup & Restore** | Safely stops Plex to back up or restore `.tar.gz` database/metadata archives in `/srv/media/plex-backups` and fixes `plex:plex` permissions. |
+| **7) Toggle Desktop GUI / Headless Boot** | Switches the systemd default boot target between `graphical.target` and `multi-user.target`. |
+| **8) Run Base Setup (Steps 1–3)** | Runs the tuning, services, and Plex options in sequence. |
+| **0) Back to Platform Menu** | Returns to the platform selection menu. |
+
+### Intel Mac (Ubuntu / Linux Lite) Sub-menu
 
 | Option | Description |
 | :--- | :--- |
 | **1) MacBook Hardware & Closed-Lid Mode** | Installs Intel graphics, `mbpfan`, and `thermald` tools; disables the NVIDIA GPU; and configures closed-lid behavior. |
-| **2) Apps Overhaul & System Tuning** | Removes Firefox, Thunderbird, and LibreOffice; installs Chrome and CLI tools; tunes swap, inotify, networking, journald, and SSD trimming. |
-| **3) SSH, UFW, Samba & VNC Server** | Configures SSH, firewall rules, Samba `/srv/media`, and x11vnc remote desktop access. |
-| **4) Install Plex Media Server** | Adds the official Plex repository, starts Plex, and enables the Plex service account's access to Intel graphics devices. |
-| **5) Remote Tunnel Guidance** | Displays guidance for Twingate and Cloudflare Tunnel setup. |
-| **6) Hostname & Static IP Migration** | Changes the hostname and can switch NetworkManager from DHCP to a static IP, gateway, and DNS configuration. |
-| **7) Plex Database Backup & Restore** | Safely stops Plex to back up or restore `.tar.gz` database/metadata archives in `/srv/media/plex-backups` and fixes `plex:plex` permissions. |
-| **8) Toggle Desktop GUI / Headless Boot** | Switches the systemd default boot target between `graphical.target` and `multi-user.target`. |
-| **9) Run Base Setup (Steps 1–4)** | Runs the base hardware, tuning, services, and Plex setup options in sequence. |
+| **2) Apps Overhaul & System Tuning** | Same tuning as the Linux sub-menu option 1. |
+| **3) SSH, UFW, Samba & VNC Server** | Same remote access setup as the Linux sub-menu option 2. |
+| **4) Install Plex Media Server** | Same `.deb` install and `inxi`-based GPU detection/transcoding test as the Linux sub-menu option 3, using the Intel iHD/i965 Quick Sync drivers. |
+| **5) Remote Tunnel Guidance** | Same tunnel guidance as the Linux sub-menu option 4. |
+| **6) Hostname & Static IP Migration** | Same network migration as the Linux sub-menu option 5. |
+| **7) Plex Database Backup & Restore** | Same Plex backup/restore helper as the Linux sub-menu option 6. |
+| **8) Toggle Desktop GUI / Headless Boot** | Same boot mode toggle as the Linux sub-menu option 7. |
+| **9) Run Base Setup (Steps 1–4)** | Runs the Mac hardware, tuning, services, and Plex options in sequence. |
+| **0) Back to Platform Menu** | Returns to the platform selection menu. |
 
 ## Recommended Linux Lite Workflow
 
 1. Install **Linux Lite 8.2** using the [official ISO](https://repo.linuxliteos.com/linuxlite/isos/8.2/linux-lite-8.2-64bit.iso).
-2. Run **Option 9** (Base Setup Steps 1–4) and reboot when prompted.
-3. Open `http://<macbook-ip>:32400/web` to verify Plex and Intel Quick Sync hardware transcoding.
-4. Use **Option 7** to restore a Plex database backup if migrating from an existing server.
-5. Use **Option 6** when ready to assign the final static IP and hostname.
-6. Optionally use **Option 8** to switch to headless mode (`multi-user.target`) for daily operation.
+2. Run the script and choose the platform that matches the machine (Linux Lite or Intel Mac).
+3. Run the sub-menu's **Run Base Setup** option (option 8 on Linux Lite, option 9 on Intel Mac) and reboot when prompted.
+4. Open `http://<server-ip>:32400/web` to verify Plex and hardware transcoding.
+5. Use the **Plex Database Backup & Restore** option (option 6 on Linux Lite, option 7 on Intel Mac) if migrating from an existing server.
+6. Use the **Hostname & Static IP** option (option 5 on Linux Lite, option 6 on Intel Mac) when ready to assign the final static IP and hostname.
+7. Optionally use the **Toggle Desktop GUI / Headless Boot** option (option 7 on Linux Lite, option 8 on Intel Mac) to switch to headless mode (`multi-user.target`) for daily operation.
 
 ## Migrating Plex from macOS
 
@@ -141,7 +170,7 @@ If the backup appears to be taking a long time, leave the Terminal window open a
 
 ## Restoring the macOS Migration on Linux Lite
 
-1. Install Plex Media Server with **Linux Lite post-install Option 4**.
+1. Install Plex Media Server with the post-install Plex option (option 3 on the Linux Lite sub-menu, or option 4 on the Intel Mac sub-menu).
 2. Start Plex once, then stop it:
 
    ```bash
